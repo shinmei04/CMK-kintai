@@ -2241,16 +2241,25 @@ async function saveLesson(){
           cursor.setDate(cursor.getDate()-1);
         }
       }
-      const total = [...pay.values()].reduce((sum,n)=>sum+n,0);
+      // Keep the six-month chart and streak independent of the calendar-year boundary.
+      const year = month.slice(0,4);
+      const keys = Array.from({length:6},(_,i)=>offsetMonth(month,i-5));
+      if (sample) {
+        const amounts = [42000,39940,51000,44000,47000,48000,41600,58600,49400,69600,63500,88160];
+        amounts.forEach((amount,i) => pay.set(offsetMonth(month,i-11),amount));
+      }
+      let total = 0;
+      for (const [key,amount] of pay) {
+        if (key.slice(0,4) === year && key <= month) total += amount;
+      }
       $('numbers').replaceChildren(
-        payRow('累計給与',formatYen(sample ? 642800 : total)),
+        payRow(year+'年の累計給与',formatYen(total)),
         payRow('勤務日数',sample ? 18 : days.length,'日'),
         payRow('連続勤務',sample ? 3 : streak,'日')
       );
       $('statsNote').textContent = sample ? '見本のデータです。勤怠を登録すると集計に切り替わります。'
-        : '累計は選択月までの合計。連続勤務はその月の最終勤務日からさかのぼって数えます。';
-      const keys = Array.from({length:6},(_,i)=>offsetMonth(month,i-5));
-      const values = sample ? [41600,58600,49400,69600,63500,88160] : keys.map(key=>pay.get(key)||0);
+        : '累計は1月から選択月までの合計。連続勤務はその月の最終勤務日からさかのぼって数えます。';
+      const values = keys.map(key=>pay.get(key)||0);
       const max = Math.max(1,...values);
       $('barValue').textContent = '';
       $('payChart').replaceChildren(...keys.map((key,i)=>{
