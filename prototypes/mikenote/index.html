@@ -969,11 +969,11 @@ button:active{opacity:.78}
 .working #foldLesson[aria-expanded=true]{border:0;background:none;padding:0 6px 0 0;color:#606d77}
 @media(prefers-reduced-motion:reduce){#scene #pass,#room{transition:none}.working #room:before{display:none}#room.done #farewell{animation:none}}
 
-#room{--art:url(office.webp)}
-#room[data-light=dawn]{--art:url(dawn.webp);--wall:#eee6fa}
-#room[data-light=morning]{--art:url(morning.webp);--wall:#ffefc2}
-#room[data-light=day]{--art:url(day.webp);--wall:#daf7e6}
-#room[data-light=night]{--art:url(night.webp);--wall:#202e50}
+#room{--art:none}
+#room[data-light=dawn]{--wall:#eee6fa}
+#room[data-light=morning]{--wall:#ffefc2}
+#room[data-light=day]{--wall:#daf7e6}
+#room[data-light=night]{--wall:#202e50}
 #room[data-light=night] :is(#clockFace,#farewell){color:#fff5d9;text-shadow:0 1px 4px #15183388}
 .light-menu{display:flex;align-items:center;position:relative;height:44px;color:#506377;font-size:14px;gap:7px;cursor:pointer}
 .light-menu:after{content:'';width:6px;height:6px;border:solid currentColor;border-width:0 1.6px 1.6px 0;transform:rotate(45deg);margin:-3px 4px 0 2px}
@@ -1192,7 +1192,7 @@ button:active{opacity:.78}
               <path d="M-8 5Q-8 2-3-2Q0-5 3-2Q8 2 8 5Q8 9 0 7Q-8 9-8 5"/>
               <circle cx="-9" cy="-3" r="2.5"/><circle cx="-3.4" cy="-8" r="2.6"/><circle cx="3.4" cy="-8" r="2.6"/><circle cx="9" cy="-3" r="2.5"/>
             </g>
-            <g clip-path="url(#pocket)"><image class="pay-cat" href="paycat.webp" x="190" y="4" width="164" height="111"/></g>
+            <g clip-path="url(#pocket)"><image class="pay-cat" id="payCatImage" x="190" y="4" width="164" height="111"/></g>
           </svg>
         </section>
         <div class="pay-tabs">
@@ -1364,6 +1364,7 @@ button:active{opacity:.78}
     const CAMP_LESSON_PAY_PER_KOMA = 1950;
     const WORK_HOURLY_PAY = 1226;
 
+const LIVE_GAS = false; // Enabled only in the installation build.
 const prefKey='mikenote.preview.preferences.v1';
 const rateIds=['normalRate','campRate','hourRate'];
 const originalRates=[LESSON_PAY_PER_KOMA,CAMP_LESSON_PAY_PER_KOMA,WORK_HOURLY_PAY];
@@ -1376,7 +1377,7 @@ function loadPrefs(){
   }catch{}
   return {rates:originalRates,items:['CB','CS'],order:LESSON_CONTENT_OPTIONS.slice()};
 }
-let prefs=loadPrefs(),draft,drag;
+let prefs=LIVE_GAS ? {rates:originalRates,items:['CB'],order:LESSON_CONTENT_OPTIONS.slice()} : loadPrefs(),draft,drag;
 function defaultLesson(){
   $('lessonKoma').value=String(prefs.items.length);
   renderLessonItemRows(prefs.items);
@@ -1478,16 +1479,24 @@ function bindPrefs(){
   $('morePref').onclick=()=>{if(draft.items.length<4){draft.items.push(draft.order[0]);drawChoices();changed()}};
   $('lessPref').onclick=()=>{if(draft.items.length>1){draft.items.pop();drawChoices();changed()}};
   $('undoPrefs').onclick=resetPrefs;
-  $('savePrefs').onclick=()=>{
+  $('savePrefs').onclick=async()=>{
     if(state.busy||drag)return;
     if(!validRates(draft.rates)){
       $(rateIds[draft.rates.indexOf(null)]).focus();
       showToast('単価は0〜999,999円の整数で入力してください',true);return;
     }
     const newDefault=JSON.stringify(draft.items)!==JSON.stringify(prefs.items);
-    prefs=JSON.parse(JSON.stringify(draft));
+    const next = JSON.parse(JSON.stringify(draft));
     let persisted=true;
-    try{window.localStorage.setItem(prefKey,JSON.stringify(prefs))}catch{persisted=false}
+    if (LIVE_GAS) {
+      setBusy(true);
+      try { prefs = await gas('saveSettings',next); }
+      catch (error) { showError(error); return; }
+      finally { setBusy(false); }
+    } else {
+      prefs = next;
+      try{window.localStorage.setItem(prefKey,JSON.stringify(prefs))}catch{persisted=false}
+    }
     state.lessonItemOptions=prefs.order.slice();
     if(newDefault){
       $('printed').hidden=true;$('printed').classList.add('hidden');
@@ -1583,6 +1592,11 @@ function bindPrefs(){
       try {
         setBusy(true);
         const data = await gas('getInitialData');
+        if (LIVE_GAS) {
+          if (!data.settings || !data.monthlySummary?.monthlyPay) throw Error('Code.gs と Index.html を同じ版に更新してください');
+          prefs = data.settings;
+          resetPrefs();
+        }
         state.todayIso = data.todayIso;
         state.currentMonth = data.currentMonth;
         state.lessonItemOptions = prefs.order.slice();
@@ -1612,6 +1626,10 @@ function bindPrefs(){
         showError(error);
       } finally {
         setBusy(false);
+        if (LIVE_GAS && !state.loaded) {
+          $('todayTitle').textContent = '接続できません。再読み込みしてください';
+          document.querySelectorAll('button').forEach(button => button.disabled=true);
+        }
       }
     }
 
@@ -1674,11 +1692,13 @@ function bindPrefs(){
       });
       const historyMonth = $('historyMonth').value || state.currentMonth;
       const summaryMonth = $('summaryMonth').value || state.currentMonth;
+      if (tabName === 'today' && state.activeWork) updateLight();
       if (tabName === 'history') {
         loadHistoryMonth(historyMonth);
       }
       if (tabName === 'summary') {
         loadMonthlySummary(summaryMonth);
+        catArt('paycat').then(url => $('payCatImage').setAttribute('href',url)).catch(artError);
       }
     }
 
@@ -1689,6 +1709,32 @@ function bindPrefs(){
 
 
     const lights={dawn:'明け方', morning:'朝', day:'昼', evening:'夕方', night:'夜'};
+    const artCache = new Map();
+    function catArt(key) {
+      if (!artCache.has(key)) {
+        const file = (key === 'evening' ? 'office' : key) + '.webp';
+        const request = LIVE_GAS ? runServer('getCatArt',key) : Promise.resolve(file);
+        artCache.set(key, request.catch(error => { artCache.delete(key); throw error; }));
+      }
+      return artCache.get(key);
+    }
+    function artError() {
+      showToast('猫の画像を読み込めませんでした。勤怠はそのまま使えます。');
+    }
+    let requestedLight = '', retryLightAt = 0;
+    function showRoom(light,room) {
+      if (!state.activeWork || state.currentTab !== 'today' || requestedLight === light) return;
+      if (Date.now() < retryLightAt) return;
+      requestedLight = light;
+      catArt(light).then(url => {
+        if (requestedLight === light) room.style.setProperty('--art','url("'+url+'")');
+      }).catch(() => {
+        if (requestedLight !== light) return;
+        requestedLight = '';
+        retryLightAt = Date.now() + 30000;
+        artError();
+      });
+    }
     let lightMode='auto';
     function lightAt(hour){
       if(hour<4 || hour>=19) return 'night';
@@ -1701,6 +1747,7 @@ function bindPrefs(){
       const light=lightMode==='auto'?lightAt(hour):lightMode;
       const room=$('room');
       if(room.getAttribute('data-light')!==light) room.setAttribute('data-light',light);
+      showRoom(light,room);
       const label=$('lightLabel');
       const title=(lightMode==='auto'?'自動':'プレビュー')+'・'+lights[light];
       if(label && label.textContent!==title) label.textContent=title;
@@ -2152,6 +2199,15 @@ async function saveLesson(){
     async function loadMonthlySummary(month, options = {}) {
       if (!month) return;
       const requestId = ++state.summaryRequestId;
+      if (LIVE_GAS && month !== state.summary?.month) {
+        state.summary = null;
+        $('salaryAmount').textContent = '—';
+        for (const id of ['payChart','numbers','reportRows','summaryWarnings']) clear($(id));
+        $('copyText').classList.add('hidden');
+        $('monthTitle').textContent = month;
+        $('statsNote').textContent = '';
+        $('barValue').textContent = '';
+      }
       try {
         if (!options.silent) setBusy(true);
         const summary = await gas('getMonthlySummary', month);
@@ -2202,15 +2258,15 @@ async function saveLesson(){
     }
 
     function renderSummary(summary) {
-      const logs = localReadLogs();
-      const sample = !logs.length && !$('statsPane').hidden && summary.month === state.currentMonth;
+      const logs = LIVE_GAS ? [] : localReadLogs();
+      const sample = !LIVE_GAS && !logs.length && !$('statsPane').hidden && summary.month === state.currentMonth;
       $('monthTitle').textContent = summary.monthLabel;
       $('sampleLabel').hidden = !sample;
       $('salaryAmount').textContent = formatYen(sample ? 88160 : summary.salarySummary.totalPay);
       $('copyText').classList.add('hidden');
       $('copyText').value = '';
       if (!$('statsPane').hidden) {
-        renderStats(summary.month, logs, sample);
+        renderStats(summary.month, logs, sample, summary);
         return;
       }
       $('reportRows').replaceChildren(
@@ -2222,14 +2278,14 @@ async function saveLesson(){
         .map(message => createEl('div',{className:'warning-item'},message)));
     }
 
-    function renderStats(month, logs, sample) {
-      const dates = new Set(), months = new Set();
+    function renderStats(month, logs, sample, summary) {
+      const dates = new Set(summary.workedDates || []), months = new Set();
       for (const log of logs) {
         if (log.month > month || log.isActive) continue;
         months.add(log.month);
         dates.add(log.dateIso);
       }
-      const pay = new Map();
+      const pay = new Map(summary.monthlyPay || []);
       for (const key of months) pay.set(key,buildLocalSalarySummary(key,logs).totalPay);
       const days = [...dates].filter(day => day.startsWith(month)).sort();
       let streak = 0;
@@ -2681,11 +2737,21 @@ async function saveLesson(){
     }
 
 
-    // Isolated demo only. Discard all changes on reload.
+    // In-memory storage for the standalone preview only.
     const demoData = new Map();
     const demoStorage = { getItem:k=>demoData.get(k),setItem:(k,v)=>demoData.set(k,v) };
-    function hasAppsScript(){return false}
+    function hasAppsScript(){return LIVE_GAS}
+    function runServer(fn,...args) {
+      return new Promise((resolve,reject)=>{
+        if (typeof google === 'undefined' || !google.script?.run) {
+          reject(Error('Apps Script のウェブアプリURLから開いてください'));
+          return;
+        }
+        google.script.run.withSuccessHandler(resolve).withFailureHandler(reject)[fn](...args);
+      });
+    }
     async function gas(fn,...args){
+      if (LIVE_GAS) return runServer(fn,...args);
       if(fn==='saveLesson')await new Promise(resolve=>setTimeout(resolve,950));
       return localApi[fn](...args);
     }

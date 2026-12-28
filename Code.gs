@@ -71,7 +71,7 @@ const APP_CONFIG = {
   lessonBillingRules: COURSE_CONFIG.lessonBillingRules,
   lessonContentLabels: COURSE_CONFIG.lessonContentLabels,
   lessonContentAliases: COURSE_CONFIG.lessonContentAliases,
-  workCategories: ['教材開発', 'SNS', '研修', 'その他MTGなど'],
+  workCategories: ['教材開発', 'SNS', '研修', 'カスタマーサポート', 'MTG', 'その他'],
   workQuickItemsPropertyKey: 'workQuickItems',
   defaultWorkQuickItems: ['ULMTG', 'CBULMTG', 'チームMTG', 'UL業務'],
   maxWorkQuickItems: 4,
@@ -253,7 +253,7 @@ function saveLesson(payload) {
       now,
     ];
     const sheet = getLogSheet_();
-    const rowNumber = appendLogRow_(sheet, row);
+    const rowNumber = appendLogRow_(sheet, row, trialValue_(lessonItems, payload.trialTimes));
     applyLogRowFormats_(sheet, rowNumber);
 
     return {
@@ -275,7 +275,7 @@ function startWork(payload) {
     const content = trim_(payload.content);
     const category = payload.category
       ? assertInList_(payload.category, APP_CONFIG.workCategories, '講師外業務分類')
-      : 'その他MTGなど';
+      : 'その他';
     const note = trim_(payload.note);
 
     if (!content) {
@@ -428,6 +428,7 @@ function updateLog(payload) {
 
     const sheet = getLogSheet_();
     const row = found.rowNumber;
+    let trialValue;
 
     if (type === APP_CONFIG.lessonType) {
       const koma = Number(payload.koma);
@@ -441,6 +442,8 @@ function updateLog(payload) {
       if (lessonItems.length !== koma) {
         throw new Error('コマ数とコマ内容の数が一致していません');
       }
+      trialValue = trialValue_(lessonItems, payload.trialTimes);
+      if (trialValue) ensureTrialColumn_(sheet);
       const lessonContent = lessonItems.join(' / ');
       const category = getLessonCategoryByItems_(lessonItems);
 
@@ -507,6 +510,10 @@ function updateLog(payload) {
 
     found.values[COL.updatedAt - 1] = new Date();
     sheet.getRange(row, 1, 1, APP_CONFIG.headers.length).setValues([found.values]);
+    if (trialValue !== undefined && sheet.getMaxColumns() >= TRIAL_COLUMN &&
+        sheet.getRange(1, TRIAL_COLUMN).getValue() === TRIAL_HEADER) {
+      sheet.getRange(row, TRIAL_COLUMN).setValue(trialValue);
+    }
     applyLogRowFormats_(sheet, row);
 
     return {
@@ -569,6 +576,22 @@ function buildMonthlySummaryFromLogs_(target, logs) {
 
   finalizeSummary_(summary);
   summary.salarySummary = buildSalarySummaryFromLogs_(target, logs);
+  // Reuse the same sheet read. Send monthly amounts and worked dates only.
+  const groups = new Map();
+  const days = new Set();
+  const first = Math.min(target.year * 12 + target.monthNumber - 6, target.year * 12);
+  for (const log of logs) {
+    if (log.isActive || !log.dateIso || log.month > target.monthValue) continue;
+    days.add(log.dateIso);
+    const [y,m] = log.month.split('-').map(Number);
+    if (y*12 + m-1 < first) continue;
+    if (!groups.has(log.month)) groups.set(log.month, []);
+    groups.get(log.month).push(log);
+  }
+  summary.workedDates = Array.from(days);
+  summary.monthlyPay = Array.from(groups, ([month, entries]) => [month,
+    month === target.monthValue ? summary.salarySummary.totalPay :
+      buildSalarySummaryFromLogs_(parseMonth_(month),entries).totalPay]);
   return summary;
 }
 
@@ -825,7 +848,31 @@ function applyLogRowFormats_(sheet, rowNumber) {
   ]]);
 }
 
-function appendLogRow_(sheet, values) {
+const TRIAL_HEADER = '体験会開始時刻';
+const TRIAL_COLUMN = APP_CONFIG.headers.length + RATE_HEADERS.length + 1;
+
+function trialValue_(items, times) {
+  if (!items.includes('体験会')) return '';
+  return JSON.stringify(items.map(function (item, index) {
+    if (item !== '体験会') return '';
+    const value = Array.isArray(times) && times[index];
+    if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value)) throw new Error('体験会の開始時刻を入力してください');
+    return value;
+  }));
+}
+
+function ensureTrialColumn_(sheet) {
+  const width = sheet.getMaxColumns();
+  if (width < TRIAL_COLUMN) sheet.insertColumnsAfter(width, TRIAL_COLUMN - width);
+  const header = sheet.getRange(1, TRIAL_COLUMN);
+  if (header.getValue() === TRIAL_HEADER) return;
+  if (!sheet.getRange(1, TRIAL_COLUMN, sheet.getLastRow(), 1).isBlank()) {
+    throw new Error('勤怠ログのQ列に別のデータがあります。体験会の保存を中止しました');
+  }
+  header.setValue(TRIAL_HEADER);
+}
+
+function appendLogRow_(sheet, values, trialValue) {
   // Preserve the rate at registration, even if the log is edited later.
   const width = APP_CONFIG.headers.length;
   const required = width + RATE_HEADERS.length;
@@ -840,6 +887,10 @@ function appendLogRow_(sheet, values) {
   }
   const rowNumber = sheet.getLastRow() + 1;
   const record = values.concat(readSettings_().rates);
+  if (trialValue) {
+    ensureTrialColumn_(sheet);
+    record.push(trialValue);
+  }
   sheet.getRange(rowNumber, 1, 1, record.length).setValues([record]);
   return rowNumber;
 }
@@ -852,13 +903,21 @@ function readLogObjects_() {
   }
 
   const width = APP_CONFIG.headers.length;
-  const columns = Math.min(sheet.getMaxColumns(), width + RATE_HEADERS.length);
+  const columns = Math.min(sheet.getMaxColumns(), TRIAL_COLUMN);
   const rows = sheet.getRange(1, 1, lastRow, columns).getValues();
   const headers = rows.shift();
   const hasRates = RATE_HEADERS.every((name, i) => headers[width + i] === name);
   return rows
     .map(function (values, index) {
-      return rowToLog_(hasRates ? values : values.slice(0, width), index + 2);
+      const log = rowToLog_(hasRates ? values : values.slice(0, width), index + 2);
+      log.trialTimes = [];
+      if (headers[TRIAL_COLUMN-1] === TRIAL_HEADER && values[TRIAL_COLUMN-1]) {
+        try {
+          const times = JSON.parse(values[TRIAL_COLUMN-1]);
+          if (Array.isArray(times)) log.trialTimes = times;
+        } catch (error) { /* Missing times are flagged in monthly reports. */ }
+      }
+      return log;
     })
     .filter(function (log) {
       return Boolean(log.id);
@@ -873,7 +932,7 @@ function rowToLog_(values, rowNumber) {
   const hours = toNumberOrBlank_(values[COL.hours - 1]);
 
   return {
-    rates: values.slice(APP_CONFIG.headers.length),
+    rates: values.slice(APP_CONFIG.headers.length, APP_CONFIG.headers.length + RATE_HEADERS.length),
     rowNumber: rowNumber,
     id: String(values[COL.id - 1] || ''),
     type: String(values[COL.type - 1] || ''),
@@ -883,7 +942,8 @@ function rowToLog_(values, rowNumber) {
     start: formatTimeValue_(values[COL.start - 1]),
     end: formatTimeValue_(values[COL.end - 1]),
     content: String(values[COL.content - 1] || ''),
-    category: String(values[COL.category - 1] || ''),
+    category: values[COL.category - 1] === 'その他MTGなど' ? 'その他' : String(values[COL.category - 1] || ''),
+    legacyCategory: values[COL.category - 1] === 'その他MTGなど',
     koma: toNumberOrBlank_(values[COL.koma - 1]),
     minutes: minutes,
     hours: hours === '' ? '' : Number(hours).toFixed(2),
@@ -905,6 +965,7 @@ function getRecentLogs_(limit) {
 
 function toClientLog_(log) {
   return {
+    trialTimes: log.trialTimes || [],
     id: log.id,
     type: log.type,
     dateIso: log.dateIso,
@@ -1012,18 +1073,9 @@ function createEmptySummary_(target) {
     camp10Koma: 0,
     otherConfirmKoma: 0,
     lessonTotalKoma: 0,
-    workMinutes: {
-      '教材開発': 0,
-      SNS: 0,
-      '研修': 0,
-      'その他MTGなど': 0,
-    },
-    workHours: {
-      '教材開発': '0.00',
-      SNS: '0.00',
-      '研修': '0.00',
-      'その他MTGなど': '0.00',
-    },
+    trials: {},
+    workMinutes: Object.fromEntries(APP_CONFIG.workCategories.map(name => [name, 0])),
+    workHours: Object.fromEntries(APP_CONFIG.workCategories.map(name => [name, '0.00'])),
     workTotalMinutes: 0,
     workTotalHours: '0.00',
     unclassifiedCount: 0,
@@ -1043,7 +1095,13 @@ function aggregateLesson_(summary, log) {
     return;
   }
 
-  contents.forEach(function (content) {
+  contents.forEach(function (content, index) {
+    if (content === '体験会') {
+      const time = (log.trialTimes || [])[index] || '';
+      if (!summary.trials[log.dateIso]) summary.trials[log.dateIso] = [];
+      summary.trials[log.dateIso].push(time);
+      if (!time) summary.confirmNotes.push(log.dateDisplay + ' 履歴で体験会の開始時刻を入力してください');
+    }
     const category = getLessonBillingCategory_(content);
     if (category === '通常コマ') {
       summary.normalKoma += 1;
@@ -1082,6 +1140,7 @@ function aggregateWork_(summary, log) {
       minutes = Math.round((endAt.getTime() - startAt.getTime()) / 60000);
     }
   }
+  if (log.legacyCategory) summary.confirmNotes.push(log.dateDisplay + ' 旧分類「その他MTGなど」は「その他」に集計。必要に応じ履歴で分類を変更してください');
   summary.workMinutes[log.category] += minutes;
   summary.details.push({
     date: log.dateDisplay,
@@ -1132,7 +1191,7 @@ function writeMonthlySummary_(summary) {
     ['教材開発時間', summary.workHours['教材開発']],
     ['SNS時間', summary.workHours.SNS],
     ['研修時間', summary.workHours['研修']],
-    ['その他MTGなど時間', summary.workHours['その他MTGなど']],
+    ...['カスタマーサポート','MTG','その他'].map(name => [name+'時間',summary.workHours[name]]),
     ['講師外業務合計時間', summary.workTotalHours],
     ['未分類件数', summary.unclassifiedCount],
     ['終了漏れ件数', summary.unfinishedCount],
