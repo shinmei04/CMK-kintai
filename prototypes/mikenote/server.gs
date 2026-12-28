@@ -174,8 +174,7 @@ function getInitialData() {
   const currentMonth = formatDate_(now, 'yyyy-MM');
   const target = parseMonth_(currentMonth);
   const logs = readLogObjects_();
-  const settings = readSettings_();
-  const monthlySummary = buildMonthlySummaryFromLogs_(target, logs, settings.rates);
+  const monthlySummary = buildMonthlySummaryFromLogs_(target, logs);
   return {
     todayIso: formatDate_(now, 'yyyy-MM-dd'),
     todayDisplay: formatDate_(now, 'yyyy年M月d日'),
@@ -191,7 +190,7 @@ function getInitialData() {
     activeWork: findActiveWorkFromLogs_(logs),
     historyLogs: getLogsByMonthFromLogs_(target.monthValue, logs),
     monthlySummary: monthlySummary,
-    settings: settings,
+    settings: readSettings_(),
   };
 }
 
@@ -557,7 +556,7 @@ function getMonthlySummary(month) {
   return summary;
 }
 
-function buildMonthlySummaryFromLogs_(target, logs, rates = readSettings_().rates) {
+function buildMonthlySummaryFromLogs_(target, logs) {
   const summary = createEmptySummary_(target);
 
   logs.forEach(function (log) {
@@ -576,7 +575,7 @@ function buildMonthlySummaryFromLogs_(target, logs, rates = readSettings_().rate
   });
 
   finalizeSummary_(summary);
-  summary.salarySummary = buildSalarySummaryFromLogs_(target, logs, rates);
+  summary.salarySummary = buildSalarySummaryFromLogs_(target, logs);
   // Reuse the same sheet read. Send monthly amounts and worked dates only.
   const groups = new Map();
   const days = new Set();
@@ -592,7 +591,7 @@ function buildMonthlySummaryFromLogs_(target, logs, rates = readSettings_().rate
   summary.workedDates = Array.from(days);
   summary.monthlyPay = Array.from(groups, ([month, entries]) => [month,
     month === target.monthValue ? summary.salarySummary.totalPay :
-      buildSalarySummaryFromLogs_(parseMonth_(month),entries,rates).totalPay]);
+      buildSalarySummaryFromLogs_(parseMonth_(month),entries).totalPay]);
   return summary;
 }
 
@@ -601,9 +600,7 @@ function buildSalarySummary_(month) {
   return buildSalarySummaryFromLogs_(target, readLogObjects_());
 }
 
-function buildSalarySummaryFromLogs_(target, logs, rates = readSettings_().rates) {
-  // Reprice all recorded months together. Columns N–P are historical metadata only.
-  const [regular, camp, hourly] = rates;
+function buildSalarySummaryFromLogs_(target, logs) {
   let weightedMinutes = 0;
   const summary = {
     month: target.monthValue,
@@ -616,9 +613,9 @@ function buildSalarySummaryFromLogs_(target, logs, rates = readSettings_().rates
     lessonPay: 0,
     workPay: 0,
     totalPay: 0,
-    lessonPayPerKoma: regular,
-    campLessonPayPerKoma: camp,
-    workHourlyPay: hourly,
+    lessonPayPerKoma: APP_CONFIG.lessonPayPerKoma,
+    campLessonPayPerKoma: APP_CONFIG.campLessonPayPerKoma,
+    workHourlyPay: APP_CONFIG.workHourlyPay,
   };
 
   logs.forEach(function (log) {
@@ -626,6 +623,11 @@ function buildSalarySummaryFromLogs_(target, logs, rates = readSettings_().rates
       return;
     }
 
+    // Historical rows may have only some of N–P. A stored zero is a valid rate.
+    const [regular, camp, hourly] = defaultRates_().map((fallback, i) => {
+      const value = log.rates && log.rates[i];
+      return Number.isInteger(value) && value >= 0 && value <= 999999 ? value : fallback;
+    });
     if (log.type === APP_CONFIG.lessonType) {
       const contents = extractLessonContents_(log);
       contents.forEach(function (content) {

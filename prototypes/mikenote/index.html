@@ -1226,7 +1226,7 @@ button:active{opacity:.78}
           <label class="pref-row">通常レッスン<span><input id="normalRate" aria-label="通常レッスンの単価" inputmode="numeric" maxlength="9">円 / コマ</span></label>
           <label class="pref-row">キャンプ<span><input id="campRate" aria-label="キャンプの単価" inputmode="numeric" maxlength="9">円 / コマ</span></label>
           <label class="pref-row">講師外業務<span><input id="hourRate" aria-label="講師外業務の時給" inputmode="numeric" maxlength="9">円 / 時間</span></label>
-          <p>保存すると、過去の勤務分も含めてすべての給与見込みを新しい単価で再計算します。</p>
+          <p>新しい単価は保存後に登録する授業と次の出勤から適用します。過去の給与は変わりません。</p>
         </section>
         <section class="pref-group">
           <h2>デフォルト授業</h2>
@@ -1485,7 +1485,6 @@ function bindPrefs(){
       $(rateIds[draft.rates.indexOf(null)]).focus();
       showToast('単価は0〜999,999円の整数で入力してください',true);return;
     }
-    const ratesChanged = draft.rates.some((rate,i) => rate !== prefs.rates[i]);
     const newDefault=JSON.stringify(draft.items)!==JSON.stringify(prefs.items);
     const next = JSON.parse(JSON.stringify(draft));
     let persisted=true;
@@ -1497,12 +1496,6 @@ function bindPrefs(){
     } else {
       prefs = next;
       try{window.localStorage.setItem(prefKey,JSON.stringify(prefs))}catch{persisted=false}
-    }
-    if (ratesChanged) {
-      state.summaryRequestId++;
-      state.summary = null;
-      state.summaryDirty = true;
-      if (state.currentTab === 'summary') await loadMonthlySummary($('summaryMonth').value);
     }
     state.lessonItemOptions=prefs.order.slice();
     if(newDefault){
@@ -3182,7 +3175,7 @@ async function saveLesson(){
 
       let weightedMinutes=0;
       sourceLogs.filter((log) => log.month === month).forEach((log) => {
-        const [regular,camp,hourly]=prefs.rates;
+        const [regular,camp,hourly]=validRates(log.rates)?log.rates:originalRates;
         if (log.type === 'レッスン') {
           const lessonItems = getLogLessonItems(log);
           lessonItems.forEach((item) => {
