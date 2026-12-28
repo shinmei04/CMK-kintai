@@ -146,7 +146,7 @@ function readSettings_() {
   const order = (saved.order || []).filter(item => options.includes(item));
   const items = (saved.items || []).filter(item => options.includes(item));
   return {
-    rates: saved.rates || defaultRates_(),
+    rates: validRates_(saved.rates) ? saved.rates : defaultRates_(),
     items: items.length ? items : [options[0]],
     order: order.concat(options.filter(item => !order.includes(item))),
   };
@@ -174,7 +174,8 @@ function getInitialData() {
   const currentMonth = formatDate_(now, 'yyyy-MM');
   const target = parseMonth_(currentMonth);
   const logs = readLogObjects_();
-  const monthlySummary = buildMonthlySummaryFromLogs_(target, logs);
+  const settings = readSettings_();
+  const monthlySummary = buildMonthlySummaryFromLogs_(target, logs, settings.rates);
   return {
     todayIso: formatDate_(now, 'yyyy-MM-dd'),
     todayDisplay: formatDate_(now, 'yyyy年M月d日'),
@@ -190,7 +191,7 @@ function getInitialData() {
     activeWork: findActiveWorkFromLogs_(logs),
     historyLogs: getLogsByMonthFromLogs_(target.monthValue, logs),
     monthlySummary: monthlySummary,
-    settings: readSettings_(),
+    settings: settings,
   };
 }
 
@@ -556,7 +557,7 @@ function getMonthlySummary(month) {
   return summary;
 }
 
-function buildMonthlySummaryFromLogs_(target, logs) {
+function buildMonthlySummaryFromLogs_(target, logs, rates = readSettings_().rates) {
   const summary = createEmptySummary_(target);
 
   logs.forEach(function (log) {
@@ -575,7 +576,7 @@ function buildMonthlySummaryFromLogs_(target, logs) {
   });
 
   finalizeSummary_(summary);
-  summary.salarySummary = buildSalarySummaryFromLogs_(target, logs);
+  summary.salarySummary = buildSalarySummaryFromLogs_(target, logs, rates);
   // Reuse the same sheet read. Send monthly amounts and worked dates only.
   const groups = new Map();
   const days = new Set();
@@ -591,7 +592,7 @@ function buildMonthlySummaryFromLogs_(target, logs) {
   summary.workedDates = Array.from(days);
   summary.monthlyPay = Array.from(groups, ([month, entries]) => [month,
     month === target.monthValue ? summary.salarySummary.totalPay :
-      buildSalarySummaryFromLogs_(parseMonth_(month),entries).totalPay]);
+      buildSalarySummaryFromLogs_(parseMonth_(month),entries,rates).totalPay]);
   return summary;
 }
 
@@ -600,7 +601,9 @@ function buildSalarySummary_(month) {
   return buildSalarySummaryFromLogs_(target, readLogObjects_());
 }
 
-function buildSalarySummaryFromLogs_(target, logs) {
+function buildSalarySummaryFromLogs_(target, logs, rates = readSettings_().rates) {
+  // Reprice all recorded months together. Columns N–P are historical metadata only.
+  const [regular, camp, hourly] = rates;
   let weightedMinutes = 0;
   const summary = {
     month: target.monthValue,
@@ -613,9 +616,9 @@ function buildSalarySummaryFromLogs_(target, logs) {
     lessonPay: 0,
     workPay: 0,
     totalPay: 0,
-    lessonPayPerKoma: APP_CONFIG.lessonPayPerKoma,
-    campLessonPayPerKoma: APP_CONFIG.campLessonPayPerKoma,
-    workHourlyPay: APP_CONFIG.workHourlyPay,
+    lessonPayPerKoma: regular,
+    campLessonPayPerKoma: camp,
+    workHourlyPay: hourly,
   };
 
   logs.forEach(function (log) {
@@ -623,7 +626,6 @@ function buildSalarySummaryFromLogs_(target, logs) {
       return;
     }
 
-    const [regular, camp, hourly] = validRates_(log.rates) ? log.rates : defaultRates_();
     if (log.type === APP_CONFIG.lessonType) {
       const contents = extractLessonContents_(log);
       contents.forEach(function (content) {
@@ -1197,6 +1199,7 @@ function writeMonthlySummary_(summary) {
     ['終了漏れ件数', summary.unfinishedCount],
   ];
 
+  const salaryStart = rows.length + 1;
   if (summary.salarySummary) {
     rows.push(['レッスン分給与', summary.salarySummary.lessonPay]);
     rows.push(['講師外業務分給与', summary.salarySummary.workPay]);
@@ -1223,6 +1226,7 @@ function writeMonthlySummary_(summary) {
   });
 
   sheet.getRange(1, 1, padded.length, width).setValues(padded);
+  if (summary.salarySummary) sheet.getRange(salaryStart, 2, 3, 1).setNumberFormat('#,##0');
   sheet.getRange(1, 1, 1, width).setFontWeight('bold');
 }
 
