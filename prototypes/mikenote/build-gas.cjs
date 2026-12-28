@@ -2,7 +2,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const read = name => fs.readFileSync(path.join(__dirname,name),'utf8');
-const out = path.resolve(process.argv[2] || 'mikenote-gas');
+const out = path.resolve(process.argv[2] || path.join(__dirname,'../..'));
 fs.mkdirSync(out,{recursive:true});
 const html = read('index.html')
   .replace('const LIVE_GAS = false;', 'const LIVE_GAS = true;')
@@ -11,7 +11,7 @@ const html = read('index.html')
   .replace('設定はこのブラウザに保存されます。','設定は同じ勤怠DBの利用者で共有されます。')
   .replace('みけのて デモ','みけのて');
 if (!html.includes('const LIVE_GAS = true;')) throw Error('GASモードに切り替えられません');
-let server = read('../../Code.gs').replace("setTitle('勤怠・請求メモ')","setTitle('みけのて')");
+let server = read('server.gs').replace("setTitle('勤怠・請求メモ')","setTitle('みけのて')");
 server += '\nfunction getCatArt(key) {\n  switch (key) {\n';
 for (const name of ['dawn','morning','day','office','night','paycat']) {
   const file = fs.readFileSync(path.join(__dirname,name+'.webp'));
