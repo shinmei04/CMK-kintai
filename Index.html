@@ -878,6 +878,46 @@
       from { opacity: 0; }
       to { opacity: 1; }
     }
+.tab-bar{grid-template-columns:repeat(4,minmax(0,1fr));padding-inline:6px}
+.toast{pointer-events:none;max-width:412px}
+.pref-head,.pref-row,.step,.pref-row>span,.sort-row{display:flex;align-items:center}
+.pref-head,.pref-row{justify-content:space-between}
+.pref-head{position:sticky;top:0;z-index:8;background:var(--background);min-height:58px;margin-top:-8px;padding-top:env(safe-area-inset-top)}
+#settingsTitle{font-size:24px}
+#prefActions:not([hidden]){display:flex;gap:8px}
+#prefActions button{font-weight:600;font-size:14px;min-height:44px;color:#5d6d7c}
+#prefActions #savePrefs{padding:0 19px;background:#202f3d;color:#fff;border-radius:13px}
+.pref-group{margin:20px 0 30px}
+.pref-group h2{margin:0 0 7px;font-size:17px;letter-spacing:.03em}
+.pref-group p{font-size:14px;line-height:1.55;margin:9px 0;color:#657281}
+.pref-row,.sort-row{min-height:48px;border-bottom:1px solid var(--separator)}
+.pref-row{font-size:15px}
+.pref-row>span{font-size:14px;color:#657281;white-space:nowrap}
+.pref-row input{font-weight:600;width:6em;text-align:right;font-variant-numeric:tabular-nums;padding:0 7px 0 0}
+.pref-row input[aria-invalid=true]{color:#b03523;background:#fff0e9}
+.step{gap:4px;font-size:15px;font-weight:600}
+.step button,.sort-row button{height:44px;width:44px;color:#516477;display:grid;place-items:center}
+.step button{font:20px Arial;position:relative;isolation:isolate}
+.step button:before{content:'';position:absolute;inset:6px 3px;border-radius:9px;background:#efeee9;z-index:-1}
+.step span{min-width:50px;text-align:center}
+.step,.sort-row{margin-right:-3px}
+.pref-choice{position:relative}
+.pref-choice:after{content:'';position:absolute;right:5px;width:7px;height:7px;border:solid #72808c;border-width:0 1.6px 1.6px 0;transform:rotate(45deg);margin-top:-4px;pointer-events:none}
+.pref-choice select{appearance:none;-webkit-appearance:none;padding:0 26px 0 6px;text-align:right;text-align-last:right;font-weight:600}
+.sort-row{padding:0 12px;position:relative;user-select:none;-webkit-user-select:none;min-height:50px;background:var(--surface);font-weight:550}
+.sort-row .grip{height:48px;width:44px;display:grid;place-items:center;margin-left:-12px;cursor:grab;touch-action:none;-webkit-touch-callout:none}
+.grip:before{content:'';width:14px;height:21px;background:radial-gradient(circle,#87929b 1.5px,transparent 1.9px) 0 0/7px 7px}
+.sort-row button:first-of-type{margin-left:auto}
+.sort-row button:before{content:'';width:8px;height:8px;border:solid currentColor;border-width:2px 2px 0 0;transform:rotate(-45deg);margin-top:5px}
+.sort-row button:last-child:before{transform:rotate(135deg);margin-top:-5px}
+.sort-row button[aria-disabled=true],.step button[aria-disabled=true]{opacity:.23}
+.sort-row.moving{z-index:3;background:#e7f3ff;border-radius:9px;box-shadow:0 5px 14px #213b531a;color:#185991}
+@media(max-width:350px){.pref-row input{width:5em}.pref-row{font-size:14px}#prefActions #savePrefs{padding:0 13px}}
+.pref-row>span{display:grid;grid-template-columns:auto 4em}
+.sort-row{scroll-margin:76px 0 calc(90px + env(safe-area-inset-bottom))}
+.pref-row input{scroll-margin-top:100px}
+@media(min-width:760px){.pref-head{top:56px}}
+#prefActions[hidden]{display:none}
   </style>
 </head>
 <body>
@@ -901,7 +941,11 @@
         </span>
         <span>集計</span>
       </button>
-    </nav>
+      <button class="tab-button" type="button" data-tab="settings" aria-label="設定を表示">
+      <span class="tab-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><path d="m9.8 2-.5 2.3-1.9 1.1-2.3-.7-2.2 3.8 1.8 1.7v3.6l-1.8 1.7 2.2 3.8 2.3-.7 1.9 1.1.5 2.3h4.4l.5-2.3 1.9-1.1 2.3.7 2.2-3.8-1.8-1.7v-3.6l1.8-1.7-2.2-3.8-2.3.7-1.9-1.1-.5-2.3z"/><circle cx="12" cy="12" r="3.6"/></svg></span>
+      <span>設定</span>
+    </button>
+  </nav>
 
     <div id="testModeBanner" class="test-mode hidden">PCテストモード：保存先はこのブラウザです。Apps Script公開後はスプレッドシートに保存されます。</div>
 
@@ -971,6 +1015,33 @@
         <button id="copyTextButton" class="primary-button" type="button" disabled>コピー用テキストを作成</button>
         <textarea id="copyText" class="copy-area hidden" readonly aria-label="コピー用テキスト"></textarea>
       </section>
+      <section id="pageSettings" class="page" aria-labelledby="settingsTitle">
+        <header class="pref-head">
+          <h1 id="settingsTitle" class="page-title">設定</h1>
+          <div id="prefActions" hidden>
+            <button type="button" id="undoPrefs">取り消す</button>
+            <button type="button" id="savePrefs">保存</button>
+          </div>
+        </header>
+        <section class="pref-group">
+          <h2>講師給与</h2>
+          <label class="pref-row">通常レッスン<span><input id="normalRate" aria-label="通常レッスンの単価" inputmode="numeric" maxlength="9">円 / コマ</span></label>
+          <label class="pref-row">キャンプ<span><input id="campRate" aria-label="キャンプの単価" inputmode="numeric" maxlength="9">円 / コマ</span></label>
+          <label class="pref-row">講師外業務<span><input id="hourRate" aria-label="講師外業務の時給" inputmode="numeric" maxlength="9">円 / 時間</span></label>
+          <p>保存後の授業登録と次の出勤から適用します。</p>
+        </section>
+        <section class="pref-group">
+          <h2>デフォルト授業</h2>
+          <div class="pref-row">初期コマ数<div class="step"><button id="lessPref" aria-label="初期コマ数を減らす">−</button><span id="prefCount"></span><button id="morePref" aria-label="初期コマ数を増やす">＋</button></div></div>
+          <div id="prefLessons"></div>
+        </section>
+        <section class="pref-group">
+          <h2>授業の並び順</h2>
+          <p>左のつまみか右の矢印で並べ替えられます。</p>
+          <div id="prefOrder"></div>
+          <p id="storageHint">設定はこの勤怠アプリに保存されます。</p>
+        </section>
+      </section>
     </main>
   </div>
 
@@ -992,6 +1063,10 @@
         <svg class="icon" viewBox="0 0 24 24"><path d="M5 19V11M12 19V5M19 19v-7"></path><path d="M4 19h16"></path></svg>
       </span>
       <span>集計</span>
+    </button>
+    <button class="tab-button" type="button" data-tab="settings" aria-label="設定を表示">
+      <span class="tab-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><path d="m9.8 2-.5 2.3-1.9 1.1-2.3-.7-2.2 3.8 1.8 1.7v3.6l-1.8 1.7 2.2 3.8 2.3-.7 1.9 1.1.5 2.3h4.4l.5-2.3 1.9-1.1 2.3.7 2.2-3.8-1.8-1.7v-3.6l1.8-1.7-2.2-3.8-2.3.7-1.9-1.1-.5-2.3z"/><circle cx="12" cy="12" r="3.6"/></svg></span>
+      <span>設定</span>
     </button>
   </nav>
 
@@ -1091,6 +1166,144 @@
     const CAMP_LESSON_PAY_PER_KOMA = 1950;
     const WORK_HOURLY_PAY = 1226;
 
+    const prefKey='kintai_pc_settings_v1';
+    const rateIds=['normalRate','campRate','hourRate'];
+    const originalRates=[LESSON_PAY_PER_KOMA,CAMP_LESSON_PAY_PER_KOMA,WORK_HOURLY_PAY];
+    const validRates=r=>Array.isArray(r)&&r.length===3&&r.every(v=>Number.isInteger(v)&&v>=0&&v<=999999);
+    function loadPrefs(){
+      try{
+        const p=JSON.parse(window.localStorage.getItem(prefKey));
+        if(p && validRates(p.rates)&&Array.isArray(p.order)&&p.order.length===LESSON_CONTENT_OPTIONS.length&&
+           LESSON_CONTENT_OPTIONS.every(v=>p.order.includes(v))&&Array.isArray(p.items)&&p.items.length>=1&&p.items.length<=4&&p.items.every(v=>p.order.includes(v)))return p;
+      }catch{}
+      return {rates:originalRates,items:[LESSON_CONTENT_OPTIONS[0]],order:LESSON_CONTENT_OPTIONS.slice()};
+    }
+    let prefs, draft, drag;
+    function defaultLesson(){
+      $('lessonKoma').value=String(prefs.items.length);
+      renderLessonItemRows(prefs.items);
+
+    }
+    function parseRate(value){
+      const s=value.normalize('NFKC').trim();
+      return /^(?:[0-9]{1,6}|[0-9]{1,3},[0-9]{3})$/.test(s)?Number(s.replace(',','')):null;
+    }
+    function changed(){
+      $('prefActions').hidden=JSON.stringify(prefs)===JSON.stringify(draft);
+    }
+    function resetPrefs(){
+      draft=JSON.parse(JSON.stringify(prefs));
+      rateIds.forEach((id,i)=>{
+        $(id).value=draft.rates[i].toLocaleString('ja-JP');
+        $(id).setAttribute('aria-invalid','false');
+      });
+      drawChoices();drawOrder();changed();
+    }
+    function drawChoices(){
+      const count=draft.items.length;
+      $('prefCount').textContent=count+'コマ';
+      $('lessPref').setAttribute('aria-disabled',String(count===1));
+      $('morePref').setAttribute('aria-disabled',String(count===4));
+      clear($('prefLessons'));
+      draft.items.forEach((v,i)=>{
+        const label=(i+1)+'コマ目';
+        const select=createEl('select',{ariaLabel:'初期授業 '+label});
+        fillSelect(select,draft.order);select.value=v;
+        select.onchange=()=>{draft.items[i]=select.value;changed()};
+        $('prefLessons').appendChild(createEl('label',{className:'pref-row pref-choice'},[label,select]));
+      });
+    }
+    function moveCourse(from,to){
+      if(from===to||to<0||to>=draft.order.length)return;
+      draft.order.splice(to,0,draft.order.splice(from,1)[0]);
+      drawOrder();drawChoices();changed();
+    }
+    function drawOrder(){
+      const list=$('prefOrder');clear(list);
+      draft.order.forEach((v,i)=>{
+        const grip=createEl('span',{className:'grip',ariaHidden:true});
+        const row=createEl('div',{className:'sort-row'},[grip,v]);
+        for(const step of [-1,1]){
+          const button=createEl('button',{ariaLabel:v+(step<0?'を上へ':'を下へ')});
+          button.setAttribute('aria-disabled',String(i+step<0||i+step>=draft.order.length));
+          button.onclick=()=>{
+            if(drag||state.busy||button.getAttribute('aria-disabled')==='true')return;
+            moveCourse(i,i+step);
+            list.children[i+step].querySelectorAll('button')[step===-1?0:1].focus({preventScroll:true});
+            list.children[i+step].scrollIntoView({block:'nearest'});
+          };
+          row.appendChild(button);
+        }
+        grip.onpointerdown=e=>{
+          if(!e.isPrimary||e.button!==0||drag||state.busy)return;
+          e.preventDefault();
+          grip.setPointerCapture(e.pointerId);
+          drag={id:e.pointerId,from:i,to:i,y:e.clientY,offset:e.clientY-row.getBoundingClientRect().top,height:row.offsetHeight};
+          row.classList.add('moving');
+          function paint(){
+            if(!drag)return;
+            const top=list.getBoundingClientRect().top;
+            const y=drag.y-drag.offset-top;
+            drag.to=Math.min(draft.order.length-1,Math.max(0,Math.round(y/drag.height)));
+            Array.from(list.children).forEach((r,n)=>{
+              const delta=n>i&&n<=drag.to?-1:n<i&&n>=drag.to?1:0;
+              r.style.transform='translateY('+(r===row?y-i*drag.height:delta*drag.height)+'px)';
+            });
+            if(drag.y<100)window.scrollBy(0,-6);
+            else if(drag.y>window.innerHeight-125)window.scrollBy(0,6);
+            drag.frame=requestAnimationFrame(paint);
+          }
+          paint();
+        };
+        grip.onpointermove=e=>{if(drag&&drag.id===e.pointerId)drag.y=e.clientY};
+        grip.onpointerup=grip.onpointercancel=grip.onlostpointercapture=e=>{
+          if(!drag||drag.id!==e.pointerId)return;
+          const d=drag;drag=null;cancelAnimationFrame(d.frame);
+          const target=Math.max(0,Math.min(draft.order.length-1,Math.round((e.clientY-d.offset-list.getBoundingClientRect().top)/d.height)));
+          if(e.type==='pointerup'&&target!==i)moveCourse(i,target);
+          else drawOrder();
+        };
+        list.appendChild(row);
+      });
+    }
+    function bindPrefs(){
+      rateIds.forEach((id,i)=>{
+        const input=$(id);
+        input.onfocus=()=>{if(draft.rates[i]!==null)input.value=String(draft.rates[i]);input.select?.()};
+        input.oninput=()=>{
+          draft.rates[i]=parseRate(input.value);
+          input.setAttribute('aria-invalid',String(draft.rates[i]===null));
+          changed();
+        };
+        input.onblur=()=>{if(draft.rates[i]!==null)input.value=draft.rates[i].toLocaleString('ja-JP')};
+      });
+      $('morePref').onclick=()=>{if(draft.items.length<4){draft.items.push(draft.order[0]);drawChoices();changed()}};
+      $('lessPref').onclick=()=>{if(draft.items.length>1){draft.items.pop();drawChoices();changed()}};
+      $('undoPrefs').onclick=resetPrefs;
+      $('savePrefs').onclick=async()=>{
+        if(state.busy||drag)return;
+        if(!validRates(draft.rates)){
+          $(rateIds[draft.rates.indexOf(null)]).focus();
+          showToast('単価は0〜999,999円の整数で入力してください',true);return;
+        }
+        const newDefault=JSON.stringify(draft.items)!==JSON.stringify(prefs.items);
+        try {
+          setBusy(true);
+          prefs = await gas('saveSettings', draft);
+          state.lessonItemOptions = prefs.order.slice();
+          if (newDefault) defaultLesson();
+          else renderLessonItemRows();
+          resetPrefs();
+          showToast('設定を保存しました');
+        } catch (error) {
+          showError(error);
+        } finally {
+          setBusy(false);
+        }
+      };
+      resetPrefs();
+    }
+
     const state = {
       currentTab: 'today',
       todayIso: '',
@@ -1107,6 +1320,8 @@
       startWorkContent: '',
       timerId: null,
       busy: false,
+      historyFetched: 0,
+      summaryFetched: 0,
       historyDirty: false,
       summaryDirty: false,
       historyLoadedMonth: '',
@@ -1157,13 +1372,16 @@
         const data = await gas('getInitialData');
         state.todayIso = data.todayIso;
         state.currentMonth = data.currentMonth;
-        state.lessonItemOptions = data.lessonContentOptions || data.lessonItemOptions || LESSON_CONTENT_OPTIONS.slice();
+        prefs = data.settings;
+        state.lessonItemOptions = prefs.order.slice();
+        bindPrefs();
         state.workCategories = data.workCategories || WORK_CATEGORIES.slice();
         state.workQuickItems = normalizeQuickItemsClient(data.workQuickItems || DEFAULT_WORK_QUICK_ITEMS);
         state.activeWork = data.activeWork || null;
         state.historyLogs = Array.isArray(data.historyLogs) ? data.historyLogs : [];
         state.summary = data.monthlySummary || null;
         state.historyLoadedMonth = data.currentMonth;
+        state.historyFetched = Date.now();
         state.summaryLoadedMonth = state.summary ? data.currentMonth : '';
 
         $('todayLabel').textContent = addWeekdayToDisplay(data.todayIso, data.todayDisplay);
@@ -1171,7 +1389,7 @@
         $('summaryMonth').value = data.currentMonth;
         $('testModeBanner').classList.toggle('hidden', hasAppsScript());
 
-        renderLessonItemRows();
+        defaultLesson();
         renderToday();
         renderHistoryLogs();
         if (state.summary) {
@@ -1180,6 +1398,7 @@
           await loadMonthlySummary(data.currentMonth, { silent: true });
         }
         state.loaded = true;
+        if (state.currentTab === 'summary') switchTab('summary');
       } catch (error) {
         showError(error);
       } finally {
@@ -1187,13 +1406,24 @@
       }
     }
 
+    function invalidateMonths() {
+      state.pendingHistory = state.pendingSummary = '';
+      state.historyDirty = state.summaryDirty = true;
+      state.historyRequestId++;
+      state.summaryRequestId++;
+    }
+
     async function refreshOnResume() {
       const now = Date.now();
-      if (!state.loaded || state.busy || document.hidden || now - state.lastResumeRefresh < 1000) return;
+      if (!state.loaded || state.busy || state.resuming || document.hidden || now - state.lastResumeRefresh < 1000) return;
+      state.resuming = true;
       state.lastResumeRefresh = now;
+      invalidateMonths();
+      const revision = state.historyRequestId;
       try {
         const previousMonth = state.currentMonth;
         const data = await gas('getCurrentStatus');
+        if (revision !== state.historyRequestId || state.busy) return;
         state.todayIso = data.todayIso;
         state.currentMonth = data.currentMonth;
         state.activeWork = data.activeWork || null;
@@ -1210,6 +1440,8 @@
         }
       } catch (error) {
         showError(error);
+      } finally {
+        state.resuming = false;
       }
     }
 
@@ -1218,8 +1450,7 @@
         state.activeWork = result.activeWork || null;
       }
       renderToday();
-      state.historyDirty = true;
-      state.summaryDirty = true;
+      invalidateMonths();
 
       if (state.currentTab === 'history') {
         await loadHistoryMonth($('historyMonth').value || state.currentMonth, { silent: true });
@@ -1234,6 +1465,7 @@
     }
 
     function switchTab(tabName) {
+      if (tabName !== state.currentTab) window.scrollTo(0, 0);
       state.currentTab = tabName;
       document.querySelectorAll('.page').forEach((page) => {
         page.classList.toggle('active', page.id === `page${capitalize(tabName)}`);
@@ -1243,13 +1475,20 @@
         button.classList.toggle('active', active);
         button.setAttribute('aria-current', active ? 'page' : 'false');
       });
+      if (!state.loaded) return;
       const historyMonth = $('historyMonth').value || state.currentMonth;
       const summaryMonth = $('summaryMonth').value || state.currentMonth;
       if (tabName === 'history') {
-        loadHistoryMonth(historyMonth);
+        if (state.historyDirty || state.historyLoadedMonth !== historyMonth ||
+            Date.now() - state.historyFetched >= 60000) {
+          loadHistoryMonth(historyMonth);
+        }
       }
       if (tabName === 'summary') {
-        loadMonthlySummary(summaryMonth);
+        if (state.summaryDirty || state.summaryLoadedMonth !== summaryMonth ||
+            Date.now() - state.summaryFetched >= 60000) {
+          loadMonthlySummary(summaryMonth);
+        }
       }
     }
 
@@ -1488,8 +1727,7 @@
       try {
         setBusy(true);
         const result = await gas('saveLesson', payload);
-        $('lessonKoma').value = '1';
-        renderLessonItemRows([]);
+        defaultLesson();
         await refreshAfterMutation(result, '講師業務を登録しました');
       } catch (error) {
         showError(error);
@@ -1530,18 +1768,22 @@
 
     async function loadHistoryMonth(month, options = {}) {
       if (!month) return;
+      if (state.pendingHistory === month) return;
+      state.pendingHistory = month;
       const requestId = ++state.historyRequestId;
       try {
         if (!options.silent) setBusy(true);
         const logs = await gas('getLogsByMonth', month);
         if (requestId !== state.historyRequestId || $('historyMonth').value !== month) return;
         state.historyLogs = logs;
+        state.historyFetched = Date.now();
         state.historyDirty = false;
         state.historyLoadedMonth = month;
         renderHistoryLogs();
       } catch (error) {
         showError(error);
       } finally {
+        if (requestId === state.historyRequestId) state.pendingHistory = '';
         if (!options.silent) setBusy(false);
       }
     }
@@ -1598,18 +1840,22 @@
 
     async function loadMonthlySummary(month, options = {}) {
       if (!month) return;
+      if (state.pendingSummary === month) return;
+      state.pendingSummary = month;
       const requestId = ++state.summaryRequestId;
       try {
         if (!options.silent) setBusy(true);
         const summary = await gas('getMonthlySummary', month);
         if (requestId !== state.summaryRequestId || $('summaryMonth').value !== month) return;
         state.summary = summary;
+        state.summaryFetched = Date.now();
         state.summaryDirty = false;
         state.summaryLoadedMonth = month;
         renderSummary(summary);
       } catch (error) {
         showError(error);
       } finally {
+        if (requestId === state.summaryRequestId) state.pendingSummary = '';
         if (!options.silent) setBusy(false);
       }
     }
@@ -2061,6 +2307,11 @@
     }
 
     const localApi = {
+      saveSettings(value) {
+        const serialized = JSON.stringify(value);
+        localStorage.setItem(prefKey, serialized);
+        return JSON.parse(serialized);
+      },
       getInitialData() {
         const today = new Date();
         const currentMonth = toMonthValue(today);
@@ -2069,6 +2320,7 @@
           todayIso: toDateIso(today),
           todayDisplay: toJapaneseDate(today),
           currentMonth,
+          settings: loadPrefs(),
           lessonCategories: LESSON_CATEGORIES.slice(),
           workCategories: WORK_CATEGORIES.slice(),
           lessonContentOptions: LESSON_CONTENT_OPTIONS.slice(),
@@ -2111,6 +2363,7 @@
         validateLessonPayload(koma, lessonItems);
         const now = new Date();
         logs.push(normalizeLocalLog({
+          rates: loadPrefs().rates,
           id: localCreateId(),
           type: 'レッスン',
           dateIso,
@@ -2143,6 +2396,7 @@
         const category = WORK_CATEGORIES.includes(payload.category) ? payload.category : 'その他MTGなど';
         const now = new Date();
         logs.push(normalizeLocalLog({
+          rates: loadPrefs().rates,
           id: localCreateId(),
           type: '講師外業務',
           dateIso: toDateIso(now),
@@ -2449,6 +2703,7 @@
 
     function buildLocalSalarySummary(month, sourceLogs = localReadLogs()) {
       validateMonth(month);
+      let weightedMinutes = 0;
       const summary = {
         month,
         monthLabel: `${Number(month.slice(0, 4))}年${Number(month.slice(5, 7))}月`,
@@ -2466,6 +2721,7 @@
       };
 
       sourceLogs.filter((log) => log.month === month).forEach((log) => {
+        const [regular, camp, hourly] = validRates(log.rates) ? log.rates : originalRates;
         if (log.type === 'レッスン') {
           const lessonItems = getLogLessonItems(log);
           lessonItems.forEach((item) => {
@@ -2473,22 +2729,23 @@
             summary.lessonKoma += 1;
             if (category === 'キャンプ') {
               summary.campLessonKoma += 1;
+              summary.lessonPay += camp;
             } else if (category === '通常コマ') {
               summary.normalLessonKoma += 1;
+              summary.lessonPay += regular;
             }
           });
           return;
         }
         if (log.type === '講師外業務' && log.end) {
-          summary.workMinutes += getLogMinutes(log);
+          const minutes = getLogMinutes(log);
+          summary.workMinutes += minutes;
+          weightedMinutes += minutes * hourly;
         }
       });
 
       summary.workHours = roundHoursClient(summary.workMinutes).toFixed(2);
-      summary.lessonPay =
-        (summary.normalLessonKoma * LESSON_PAY_PER_KOMA) +
-        (summary.campLessonKoma * CAMP_LESSON_PAY_PER_KOMA);
-      summary.workPay = Math.round((summary.workMinutes * WORK_HOURLY_PAY) / 60);
+      summary.workPay = Math.round(weightedMinutes / 60);
       summary.totalPay = summary.lessonPay + summary.workPay;
       return summary;
     }
@@ -2767,6 +3024,9 @@
     function setBusy(isBusy) {
       state.busyDepth = Math.max(0, state.busyDepth + (isBusy ? 1 : -1));
       state.busy = state.busyDepth > 0;
+      document.querySelectorAll('#pageSettings input, #pageSettings select').forEach(control => {
+        control.disabled = state.busy;
+      });
       document.querySelectorAll('button:not([data-tab])').forEach((button) => {
         if (button.id === 'saveEditButton' || button.id === 'cancelEditButton' || button.id === 'deleteLogButton') return;
         button.disabled = state.busy;

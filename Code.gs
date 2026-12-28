@@ -126,6 +126,48 @@ function setup() {
   };
 }
 
+// One spreadsheet and one set of preferences per installation.
+const SETTINGS_KEY = 'attendance.settings.v1';
+const RATE_HEADERS = ['通常単価', 'キャンプ単価', '講師外時給'];
+
+function defaultRates_() {
+  return [APP_CONFIG.lessonPayPerKoma, APP_CONFIG.campLessonPayPerKoma, APP_CONFIG.workHourlyPay];
+}
+
+function validRates_(rates) {
+  return Array.isArray(rates) && rates.length === 3 &&
+    rates.every(n => Number.isInteger(n) && n >= 0 && n <= 999999);
+}
+
+function readSettings_() {
+  const raw = PropertiesService.getScriptProperties().getProperty(SETTINGS_KEY);
+  const saved = raw ? JSON.parse(raw) : {};
+  const options = APP_CONFIG.lessonItemOptions;
+  const order = (saved.order || []).filter(item => options.includes(item));
+  const items = (saved.items || []).filter(item => options.includes(item));
+  return {
+    rates: saved.rates || defaultRates_(),
+    items: items.length ? items : [options[0]],
+    order: order.concat(options.filter(item => !order.includes(item))),
+  };
+}
+
+function saveSettings(settings) {
+  return withLock_(function () {
+    const options = APP_CONFIG.lessonItemOptions;
+    if (!settings || !validRates_(settings.rates) ||
+        !Array.isArray(settings.items) || settings.items.length < 1 || settings.items.length > 4 ||
+        !settings.items.every(item => options.includes(item)) ||
+        !Array.isArray(settings.order) || settings.order.length !== options.length ||
+        !options.every(item => settings.order.includes(item))) {
+      throw new Error('設定内容を確認してください');
+    }
+    const value = {rates: settings.rates, items: settings.items, order: settings.order};
+    PropertiesService.getScriptProperties().setProperty(SETTINGS_KEY, JSON.stringify(value));
+    return value;
+  });
+}
+
 function getInitialData() {
   ensureSheets_();
   const now = new Date();
@@ -148,6 +190,7 @@ function getInitialData() {
     activeWork: findActiveWorkFromLogs_(logs),
     historyLogs: getLogsByMonthFromLogs_(target.monthValue, logs),
     monthlySummary: monthlySummary,
+    settings: readSettings_(),
   };
 }
 
@@ -535,6 +578,7 @@ function buildSalarySummary_(month) {
 }
 
 function buildSalarySummaryFromLogs_(target, logs) {
+  let weightedMinutes = 0;
   const summary = {
     month: target.monthValue,
     monthLabel: target.monthLabel,
@@ -556,6 +600,7 @@ function buildSalarySummaryFromLogs_(target, logs) {
       return;
     }
 
+    const [regular, camp, hourly] = validRates_(log.rates) ? log.rates : defaultRates_();
     if (log.type === APP_CONFIG.lessonType) {
       const contents = extractLessonContents_(log);
       contents.forEach(function (content) {
@@ -563,8 +608,10 @@ function buildSalarySummaryFromLogs_(target, logs) {
         summary.lessonKoma += 1;
         if (category === 'キャンプ') {
           summary.campLessonKoma += 1;
+          summary.lessonPay += camp;
         } else if (category === '通常コマ') {
           summary.normalLessonKoma += 1;
+          summary.lessonPay += regular;
         }
       });
       return;
@@ -583,14 +630,12 @@ function buildSalarySummaryFromLogs_(target, logs) {
         }
       }
       summary.workMinutes += minutes;
+      weightedMinutes += minutes * hourly;
     }
   });
 
   summary.workHours = roundHours_(summary.workMinutes).toFixed(2);
-  summary.lessonPay =
-    (summary.normalLessonKoma * APP_CONFIG.lessonPayPerKoma) +
-    (summary.campLessonKoma * APP_CONFIG.campLessonPayPerKoma);
-  summary.workPay = Math.round((summary.workMinutes * APP_CONFIG.workHourlyPay) / 60);
+  summary.workPay = Math.round(weightedMinutes / 60);
   summary.totalPay = summary.lessonPay + summary.workPay;
   return summary;
 }
@@ -781,8 +826,21 @@ function applyLogRowFormats_(sheet, rowNumber) {
 }
 
 function appendLogRow_(sheet, values) {
+  // Preserve the rate at registration, even if the log is edited later.
+  const width = APP_CONFIG.headers.length;
+  const required = width + RATE_HEADERS.length;
+  const columns = sheet.getMaxColumns();
+  if (columns < required) sheet.insertColumnsAfter(columns, required - columns);
+  const headers = sheet.getRange(1, width + 1, 1, RATE_HEADERS.length);
+  if (!headers.getValues()[0].every((value, i) => value === RATE_HEADERS[i])) {
+    if (!sheet.getRange(1, width + 1, sheet.getLastRow(), RATE_HEADERS.length).isBlank()) {
+      throw new Error('勤怠ログのN〜P列に単価保存用の空き列が必要です');
+    }
+    headers.setValues([RATE_HEADERS]);
+  }
   const rowNumber = sheet.getLastRow() + 1;
-  sheet.getRange(rowNumber, 1, 1, APP_CONFIG.headers.length).setValues([values]);
+  const record = values.concat(readSettings_().rates);
+  sheet.getRange(rowNumber, 1, 1, record.length).setValues([record]);
   return rowNumber;
 }
 
@@ -793,11 +851,14 @@ function readLogObjects_() {
     return [];
   }
 
-  return sheet
-    .getRange(2, 1, lastRow - 1, APP_CONFIG.headers.length)
-    .getValues()
+  const width = APP_CONFIG.headers.length;
+  const columns = Math.min(sheet.getMaxColumns(), width + RATE_HEADERS.length);
+  const rows = sheet.getRange(1, 1, lastRow, columns).getValues();
+  const headers = rows.shift();
+  const hasRates = RATE_HEADERS.every((name, i) => headers[width + i] === name);
+  return rows
     .map(function (values, index) {
-      return rowToLog_(values, index + 2);
+      return rowToLog_(hasRates ? values : values.slice(0, width), index + 2);
     })
     .filter(function (log) {
       return Boolean(log.id);
@@ -812,6 +873,7 @@ function rowToLog_(values, rowNumber) {
   const hours = toNumberOrBlank_(values[COL.hours - 1]);
 
   return {
+    rates: values.slice(APP_CONFIG.headers.length),
     rowNumber: rowNumber,
     id: String(values[COL.id - 1] || ''),
     type: String(values[COL.type - 1] || ''),
@@ -1193,7 +1255,7 @@ function assertInList_(value, list, label) {
 }
 
 function withLock_(callback) {
-  const lock = LockService.getDocumentLock();
+  const lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
     return callback();
