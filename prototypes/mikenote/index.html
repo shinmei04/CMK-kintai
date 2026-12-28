@@ -1017,6 +1017,51 @@ button:active{opacity:.78}
 .pref-row>span{display:grid;grid-template-columns:auto 4em}
 .sort-row{scroll-margin:76px 0 calc(90px + env(safe-area-inset-bottom))}
 .pref-row input{scroll-margin-top:100px}
+#pageSummary{color:#172f4c;font-variant-numeric:tabular-nums}
+#pageSummary .page-header{display:flex;justify-content:space-between;margin-bottom:12px}
+.pay-month,.pay-tabs{display:flex;align-items:center;font-weight:700}
+#pageSummary button:not(.primary-button){color:inherit;background:none;border:none;padding:0;font:inherit;cursor:pointer}
+#pageSummary .pay-month button{font:26px/44px system-ui;width:40px}
+.pay-month label{position:relative}
+.pay-month input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.pay-month label:focus-within{outline:2px solid #1684ff}
+.envelope{position:relative;aspect-ratio:360/140;background:linear-gradient(150deg,#68bafa,#2783e5 85%);border-radius:22px;overflow:hidden;color:white;container-type:inline-size}
+.envelope svg{position:absolute;inset:0;width:100%}
+.envelope div{position:absolute;top:14%;left:6%;font-weight:750;font-size:5.3cqw;text-shadow:0 1px 3px #17599459}
+.envelope strong{display:block;font-size:9.7cqw;line-height:1.2;letter-spacing:-.04em}
+#sampleLabel{font-size:12px;border:1px solid;border-radius:6px;padding:1px 4px;vertical-align:middle}
+.pay-tabs{border-bottom:1px solid #ced6de;margin-bottom:9px;font-size:17px}
+#pageSummary .pay-tabs button{position:relative;width:50%;height:48px;color:#627590}
+#pageSummary .pay-tabs button[aria-pressed=true]{color:#132d4d}
+.pay-tabs [aria-pressed=true]:after{content:"";position:absolute;inset:auto 0 -1px;height:4px;border-radius:4px;background:#137aff}
+#statsPane h2{display:flex;align-items:center;justify-content:space-between;font-size:20px;margin:20px 0 16px}
+#barValue{font-size:15px;color:#126bcc}
+#payChart{display:flex;gap:3%;margin-bottom:21px}
+#payChart button{flex:1;min-width:0}
+#payChart span{height:clamp(96px,17vh,170px);display:flex;align-items:end;padding:0 3%;border-bottom:1px solid #bfd1e0}
+#payChart i{display:block;width:100%;border-radius:6px 6px 0 0;background:linear-gradient(#a8d9ff,#cbe7fe);transform-origin:bottom}
+#payChart [aria-pressed=true] i{background:linear-gradient(#1388ff,#126ff3)}
+#payChart b{display:block;font-size:14px;margin-top:6px}
+.pay-row{display:flex;align-items:center;min-height:39px;border-bottom:1px solid #d7dde2;font-size:clamp(14px,4vw,16px);font-weight:600}
+.pay-row:first-child{border-top:1px solid #d7dde2}
+.pay-row strong{margin-left:auto;font-size:1.15em}
+.pay-row small{margin-left:4px}
+#reportRows .pay-row{min-height:35px}
+#reportRows button{width:42px;align-self:stretch;position:relative}
+#reportRows button:before,#reportRows button:after{content:"";position:absolute;top:calc(50% - 9px);right:5px;width:11px;height:14px;border:1.6px solid #315985;border-radius:3px}
+#reportRows button:after{transform:translate(-4px,4px);background:#fffdf9}
+#reportPane .primary-button{background:#193550;margin-top:17px}
+#reportPane a{display:block;text-align:center;margin:15px auto;color:#126eef;text-decoration:none;font-weight:700}
+#statsNote{font-size:12px;color:#596e83;line-height:1.7}
+.trial-time{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;font-size:14px;padding:6px 10px}
+.trial-time input{width:115px;font-size:16px}
+@media(prefers-reduced-motion:no-preference){
+ .pay-cat{animation:peek .78s both}
+ #payChart i{animation:grow .48s cubic-bezier(.2,.7,.3,1) both}
+}
+@keyframes peek{0%,12%{transform:translateY(114px)}65%{transform:translateY(-4px)}83%{transform:translateY(3px)}100%{transform:translateY(0)}}
+@keyframes grow{from{transform:scaleY(0)}}
+#lessonItems .list-row:first-child:nth-last-child(2){grid-column:1/-1}
 </style>
 </head>
 <body>
@@ -1126,25 +1171,48 @@ button:active{opacity:.78}
 
       <section id="pageSummary" class="page" aria-labelledby="summaryTitle">
         <header class="page-header">
-          <div>
-            <h1 id="summaryTitle" class="page-title">集計</h1>
+          <h1 id="summaryTitle" class="page-title">集計</h1>
+          <div class="pay-month">
+            <button id="payPrev" aria-label="前月">‹</button>
+            <label><span id="monthTitle"></span><input id="summaryMonth" type="month" aria-label="集計の対象月"></label>
+            <button id="payNext" aria-label="翌月">›</button>
           </div>
-          <label>
-            <span class="month-picker-label hidden">対象月</span>
-            <input id="summaryMonth" class="month-picker" type="month" aria-label="集計の対象月">
-          </label>
         </header>
-
-        <section class="salary-summary" aria-labelledby="salaryTitle">
-          <div id="salaryTitle" class="salary-label">給与見込み</div>
-          <div id="salaryAmount" class="salary-amount">--</div>
-          <div class="salary-note">登録内容をもとにした概算です</div>
+        <section class="envelope" aria-label="給与見込み">
+          <div>給与見込み <small id="sampleLabel" hidden>見本</small><strong id="salaryAmount">—</strong></div>
+          <svg viewBox="0 0 360 140" aria-hidden="true">
+            <defs>
+              <filter id="payGrain"><feTurbulence baseFrequency=".68" numOctaves="3" stitchTiles="stitch"/></filter>
+              <clipPath id="pocket"><path d="M180 0H360V64L310 104L265 116L180 130Z"/></clipPath>
+            </defs>
+            <g fill="#fff5c7"><path d="M185 20q1 10 9 11-8 1-9 11-2-10-9-11 7-1 9-11M201 10l2 6 5 2-5 2-2 6-2-6-5-2 5-2ZM207 38l2 5 5 2-5 2-2 5-2-5-5-2 5-2Z"/></g>
+            <g fill="#85c5fb" stroke="white" stroke-width="2"><path d="M-5 95L140 145H-5Z"/><path d="M365 60L210 144H365Z"/><path d="M18 145L295 87 365 127V145Z" fill="#73b8f6"/></g>
+            <rect width="360" height="140" filter="url(#payGrain)" opacity=".25"/>
+            <g transform="translate(180 115)" fill="#bb8138">
+              <circle r="17" fill="#ffe4a4" stroke="#ffefc7" stroke-width="3"/>
+              <path d="M-8 5Q-8 2-3-2Q0-5 3-2Q8 2 8 5Q8 9 0 7Q-8 9-8 5"/>
+              <circle cx="-9" cy="-3" r="2.5"/><circle cx="-3.4" cy="-8" r="2.6"/><circle cx="3.4" cy="-8" r="2.6"/><circle cx="9" cy="-3" r="2.5"/>
+            </g>
+            <g clip-path="url(#pocket)"><image class="pay-cat" href="paycat.webp" x="190" y="4" width="164" height="111"/></g>
+          </svg>
         </section>
-
-        <div id="summaryGroup" class="group-list"></div>
-        <div id="summaryWarnings" class="warning-list"></div>
-        <button id="copyTextButton" class="primary-button" type="button" disabled>コピー用テキストを作成</button>
-        <textarea id="copyText" class="copy-area hidden" readonly aria-label="コピー用テキスト"></textarea>
+        <div class="pay-tabs">
+          <button id="reportTab" aria-controls="reportPane" aria-pressed="false">月末報告</button>
+          <button id="statsTab" aria-controls="statsPane" aria-pressed="true">勤務統計</button>
+        </div>
+        <section id="statsPane">
+          <h2>給与の推移 <output id="barValue" aria-live="polite"></output></h2>
+          <div id="payChart"></div>
+          <div id="numbers"></div>
+          <p id="statsNote"></p>
+        </section>
+        <section id="reportPane" hidden>
+          <div id="reportRows"></div>
+          <div id="summaryWarnings" class="warning-list"></div>
+          <button id="copyTextButton" class="primary-button" disabled>稼働内容をコピー</button>
+          <textarea id="copyText" class="copy-area hidden" readonly aria-label="コピー用テキスト"></textarea>
+          <a href="https://docs.google.com/forms/d/e/1FAIpQLSdneD1pxEOUE3M78b65hfoRiFno4xFbeR0qTWRNIOlvrpdz1w/viewform" target="_blank" rel="noopener noreferrer">報告フォームを開く ↗</a>
+        </section>
       </section>
       <section id="pageSettings" class="page" aria-labelledby="settingsTitle">
         <header class="pref-head">
@@ -1291,7 +1359,7 @@ button:active{opacity:.78}
     const LOCAL_STORAGE_KEY = 'kintai_logs_pc_test_v1';
     const LOCAL_QUICK_ITEMS_KEY = 'kintai_work_quick_items_v1';
     const DEFAULT_WORK_QUICK_ITEMS = ['ULMTG', 'CBULMTG', 'チームMTG', 'UL業務'];
-    const WORK_CATEGORIES = ['教材開発', 'SNS', '研修', 'その他MTGなど'];
+    const WORK_CATEGORIES = ['教材開発', 'SNS', '研修', 'カスタマーサポート', 'MTG', 'その他'];
     const LESSON_CATEGORIES = ['通常コマ', 'キャンプ', 'その他・要確認'];
     const LESSON_PAY_PER_KOMA = 1800;
     const CAMP_LESSON_PAY_PER_KOMA = 1950;
@@ -1490,6 +1558,7 @@ function bindPrefs(){
       $('lessonKoma').addEventListener('change', renderLessonItemRows);
       $('saveLessonButton').addEventListener('click', saveLesson);
       $('historyMonth').addEventListener('change', () => loadHistoryMonth($('historyMonth').value));
+      bindSummary();
       $('summaryMonth').addEventListener('change', () => loadMonthlySummary($('summaryMonth').value));
       $('copyTextButton').addEventListener('click', createCopyText);
       $('cancelEditButton').addEventListener('click', closeEditSheet);
@@ -1691,7 +1760,7 @@ function bindPrefs(){
         '未出勤',
       ]);
       const group = createEl('div', { className: 'group-list' });
-      const categoryRow = createSelectRow('startWorkCategory', '分類', state.workCategories, 'その他MTGなど');
+      const categoryRow = createSelectRow('startWorkCategory', '分類', state.workCategories, 'その他');
       group.append(
         createWorkContentPickerRow(),
         categoryRow
@@ -1805,6 +1874,7 @@ function bindPrefs(){
       const count = clampKoma($('lessonKoma').value);
       $('lessonKoma').value = String(count);
       const container = $('lessonItems');
+      const times = preservedValues ? [] : readTrialTimes(container);
       clear(container);
       for (let index = 0; index < count; index += 1) {
         const row = createEl('label', { className: 'list-row', htmlFor: `lessonItem${index}` });
@@ -1819,6 +1889,7 @@ function bindPrefs(){
         }
         row.append(createEl('span', { className: 'list-label' }, `${index + 1}コマ目`), select);
         container.appendChild(row);
+        addTrialTime(container,select,index,times[index]);
       }
     }
 
@@ -1950,7 +2021,7 @@ function changeCount(n){
  renderLessonItemRows();updatePass();
 }
 function setLessonLock(v){
- document.querySelectorAll('#lessonItems select').forEach(el=>el.disabled=v);
+ document.querySelectorAll('#lessonItems select, #lessonItems input').forEach(el=>el.disabled=v);
  $('saveLessonButton').textContent=v?'保存中…':'レッスンを登録';
 }
 function nextLesson(){
@@ -1962,7 +2033,9 @@ async function saveLesson(){
  if(state.busy||!$('printed').classList.contains('hidden'))return;
  const lessonItems=getLessonItemValues(),koma=Number($('lessonKoma').value);
  if(koma!==lessonItems.length||!koma){showToast('コマ内容を選択してください',true);return}
- const payload={date:toDateIso(new Date()),koma,lessonItems,content:lessonItems.join(' / '),note:''};
+ const trialTimes=readTrialTimes($('lessonItems'));
+ if(lessonItems.some((item,i)=>item==='体験会'&&!trialTimes[i]))return showToast('体験会の開始時刻を入力してください',true);
+ const payload={date:toDateIso(new Date()),koma,lessonItems,trialTimes,content:lessonItems.join(' / '),note:''};
  setBusy(true);setLessonLock(true);mikenote.wait();
  try{
    const result=await gas('saveLesson',payload);
@@ -2095,76 +2168,153 @@ async function saveLesson(){
       }
     }
 
-    function renderSummary(summary) {
-      const group = $('summaryGroup');
-      clear(group);
-      const salary = summary.salarySummary || buildLocalSalarySummary(summary.month);
-      $('salaryAmount').textContent = salary ? formatYen(salary.totalPay) : '--';
-      group.append(
-        createSummaryRow('通常コマ', `${summary.normalKoma || 0}`),
-        createSummaryRow('講師外業務', formatDecimalHours(summary.workTotalHours)),
-        createSummaryRow('キャンプ', `${getSummaryCampKoma(summary)}`),
-        createSummaryRow('要確認件数', `${getSummaryConfirmCount(summary)}`)
-      );
-
-      const warnings = $('summaryWarnings');
-      clear(warnings);
-      (summary.warnings || []).concat(summary.confirmNotes || []).forEach((message) => {
-        warnings.appendChild(createEl('div', { className: 'warning-item' }, message));
-      });
-      $('copyTextButton').disabled = false;
-      $('copyText').classList.add('hidden');
-      $('copyText').value = '';
+    function offsetMonth(month, offset) {
+      const [year, number] = month.split('-').map(Number);
+      return toMonthValue(new Date(year, number - 1 + offset, 1));
     }
 
-    function createSummaryRow(label, value) {
-      return createEl('div', { className: 'list-row' }, [
-        createEl('span', { className: 'list-label' }, label),
-        createEl('span', { className: 'list-value' }, value),
-      ]);
-    }
-
-    async function createCopyText() {
-      if (!state.summary) return;
-      const text = buildCopyText(state.summary);
-      $('copyText').value = text;
-      $('copyText').classList.remove('hidden');
-      try {
-        await navigator.clipboard.writeText(text);
-        showToast('コピー用テキストを作成してコピーしました');
-      } catch (error) {
-        $('copyText').focus();
-        $('copyText').select();
-        showToast('コピー用テキストを作成しました。必要に応じて選択してコピーしてください');
+    function bindSummary() {
+      for (const [id, offset] of [['payPrev', -1], ['payNext', 1]]) {
+        $(id).onclick = () => {
+          const input = $('summaryMonth');
+          input.value = offsetMonth(input.value || state.currentMonth, offset);
+          loadMonthlySummary(input.value);
+        };
+      }
+      for (const name of ['report','stats']) {
+        $(name+'Tab').onclick = () => {
+          for (const tab of ['report','stats']) {
+            $(tab+'Pane').hidden = name !== tab;
+            $(tab+'Tab').setAttribute('aria-pressed', String(name === tab));
+          }
+          if (state.summary) renderSummary(state.summary);
+        };
       }
     }
 
-    function buildCopyText(summary) {
-      const details = summary.details && summary.details.length
-        ? summary.details.map((detail) => `${detail.shortDate} ${detail.start}-${detail.end} ${detail.content}`)
-        : ['（なし）'];
-      const notes = summary.confirmNotes && summary.confirmNotes.length
-        ? ['', '要確認メモ', ...summary.confirmNotes]
-        : [];
-      return [
-        `対象月：${summary.monthLabel}`,
-        '',
-        'レッスン',
-        `通常コマ数：${summary.normalKoma}`,
-        `キャンプコマ数：${getSummaryCampKoma(summary)}`,
-        `レッスン合計コマ数：${summary.lessonTotalKoma}`,
-        '',
-        '講師外業務',
-        `教材開発：${summary.workHours['教材開発']}`,
-        `SNS：${summary.workHours.SNS}`,
-        `研修：${summary.workHours['研修']}`,
-        `その他MTGなど：${summary.workHours['その他MTGなど']}`,
-        `講師外業務合計：${summary.workTotalHours}`,
-        '',
-        '講師外業務詳細',
-        ...details,
-        ...notes,
-      ].join('\n');
+    function payRow(label, value, unit='', copy=false) {
+      const row = createEl('div', {className:'pay-row'}, [label, createEl('strong',{}, String(value)), createEl('small',{},unit)]);
+      if (copy) {
+        const button = createEl('button',{ariaLabel:label+'の数値をコピー'});
+        button.onclick = () => copyValue(String(value));
+        row.append(button);
+      }
+      return row;
+    }
+
+    function renderSummary(summary) {
+      const logs = localReadLogs();
+      const sample = !logs.length && !$('statsPane').hidden && summary.month === state.currentMonth;
+      $('monthTitle').textContent = summary.monthLabel;
+      $('sampleLabel').hidden = !sample;
+      $('salaryAmount').textContent = formatYen(sample ? 88160 : summary.salarySummary.totalPay);
+      $('copyText').classList.add('hidden');
+      $('copyText').value = '';
+      if (!$('statsPane').hidden) {
+        renderStats(summary.month, logs, sample);
+        return;
+      }
+      $('reportRows').replaceChildren(
+        payRow('レギュラー・体験会',summary.normalKoma,'コマ',true),
+        payRow('キャンプ',summary.campKoma,'コマ',true),
+        ...WORK_CATEGORIES.map(name => payRow(name,Number(summary.workHours[name]),'時間',true))
+      );
+      $('summaryWarnings').replaceChildren(...summary.warnings.concat(summary.confirmNotes)
+        .map(message => createEl('div',{className:'warning-item'},message)));
+    }
+
+    function renderStats(month, logs, sample) {
+      const dates = new Set(), months = new Set();
+      for (const log of logs) {
+        if (log.month > month || log.isActive) continue;
+        months.add(log.month);
+        dates.add(log.dateIso);
+      }
+      const pay = new Map();
+      for (const key of months) pay.set(key,buildLocalSalarySummary(key,logs).totalPay);
+      const days = [...dates].filter(day => day.startsWith(month)).sort();
+      let streak = 0;
+      if (days.length) {
+        const cursor = new Date(days.at(-1)+'T12:00:00');
+        while (dates.has(toDateIso(cursor))) {
+          streak++;
+          cursor.setDate(cursor.getDate()-1);
+        }
+      }
+      const total = [...pay.values()].reduce((sum,n)=>sum+n,0);
+      $('numbers').replaceChildren(
+        payRow('累計給与',formatYen(sample ? 642800 : total)),
+        payRow('勤務日数',sample ? 18 : days.length,'日'),
+        payRow('連続勤務',sample ? 3 : streak,'日')
+      );
+      $('statsNote').textContent = sample ? '見本のデータです。勤怠を登録すると集計に切り替わります。'
+        : '累計は選択月までの合計。連続勤務はその月の最終勤務日からさかのぼって数えます。';
+      const keys = Array.from({length:6},(_,i)=>offsetMonth(month,i-5));
+      const values = sample ? [41600,58600,49400,69600,63500,88160] : keys.map(key=>pay.get(key)||0);
+      const max = Math.max(1,...values);
+      $('barValue').textContent = '';
+      $('payChart').replaceChildren(...keys.map((key,i)=>{
+        const label = Number(key.slice(5))+'月';
+        const bar = createEl('i',{style:'height:'+values[i]*100/max+'%;animation-delay:'+i*70+'ms'});
+        const button = createEl('button',{ariaLabel:label+' '+formatYen(values[i])},[
+          createEl('span',{},bar),createEl('b',{},label)
+        ]);
+        button.setAttribute('aria-pressed',String(i===5));
+        button.onclick = () => {
+          for (const item of $('payChart').children) item.setAttribute('aria-pressed',String(item===button));
+          $('barValue').textContent = label+'　'+formatYen(values[i]);
+        };
+        return button;
+      }));
+    }
+
+    async function copyValue(text) {
+      $('copyText').classList.add('hidden');
+      try {
+        await navigator.clipboard.writeText(text);
+        showToast('コピーしました');
+      } catch {
+        $('copyText').value = text;
+        $('copyText').classList.remove('hidden');
+        $('copyText').focus();
+        $('copyText').select();
+        showToast('選択した内容をコピーしてください');
+      }
+    }
+
+    function createCopyText() {
+      if (!state.summary) return;
+      const {trials,details} = state.summary;
+      if (Object.values(trials).some(times => times.includes(''))) {
+        return showToast('履歴から体験会の開始時刻を入力してください',true);
+      }
+      const lines = [];
+      if (Object.keys(trials).length) {
+        lines.push('講師業務　体験会');
+        for (const day of Object.keys(trials).sort()) lines.push(shortDateFromIso(day)+' '+trials[day].sort().join(', '));
+      }
+      if (details.length) {
+        lines.push('講師外業務');
+        for (const d of details) lines.push(d.shortDate+' '+d.start+'-'+d.end+'（'+(d.content || d.category)+'）');
+      }
+      if (!lines.length) return showToast('体験会・講師外業務の記録がありません');
+      return copyValue(lines.join('\n'));
+    }
+
+    function readTrialTimes(container) {
+      return Array.from(container.querySelectorAll('select'), (select,i) =>
+        select.value === '体験会' ? $(container.id+'Time'+i)?.value || '' : '');
+    }
+
+    function addTrialTime(container,select,index,time) {
+      const input = createEl('input',{type:'time',id:container.id+'Time'+index,value:time || ''});
+      const label = createEl('label',{className:'trial-time'},[(index+1)+'コマ目の開始時刻',input]);
+      function sync() {
+        label.classList.toggle('hidden',select.value !== '体験会');
+      }
+      select.addEventListener('change',sync);
+      sync();
+      container.append(label);
     }
 
     function openEditSheet(log) {
@@ -2263,7 +2413,7 @@ async function saveLesson(){
       fragment.append(dateGroup, lessonGroup);
 
       window.setTimeout(() => {
-        renderEditLessonItems(lessonItems);
+        renderEditLessonItems(lessonItems, log.trialTimes || []);
         $('editKoma').addEventListener('change', () => renderEditLessonItems(getEditLessonItemValues()));
       }, 0);
       return fragment;
@@ -2292,10 +2442,11 @@ async function saveLesson(){
       return row;
     }
 
-    function renderEditLessonItems(existingValues) {
+    function renderEditLessonItems(existingValues, existingTimes) {
       const container = $('editLessonItems');
       if (!container) return;
       const count = clampKoma($('editKoma').value);
+      const times = existingTimes || readTrialTimes(container);
       const values = Array.isArray(existingValues) ? existingValues : [];
       clear(container);
       for (let index = 0; index < count; index += 1) {
@@ -2309,6 +2460,7 @@ async function saveLesson(){
         select.value = normalizeLessonContentClient(values[index] || state.lessonItemOptions[0]);
         row.append(createEl('span', { className: 'list-label' }, `${index + 1}コマ目`), select);
         container.appendChild(row);
+        addTrialTime(container,select,index,times[index]);
       }
     }
 
@@ -2377,6 +2529,7 @@ async function saveLesson(){
           date,
           koma,
           lessonItems,
+          trialTimes: readTrialTimes($('editLessonItems')),
           content: lessonItems.join(' / '),
           note: $('editNote').value,
         };
@@ -2586,6 +2739,7 @@ async function saveLesson(){
           start: '',
           end: '',
           content: lessonItems.join(' / '),
+          trialTimes: payload.trialTimes || [],
           category: getLocalLessonCategoryByItems(lessonItems),
           koma,
           minutes: '',
@@ -2609,7 +2763,7 @@ async function saveLesson(){
         if (!content) {
           throw new Error('出勤時に内容を入力してください');
         }
-        const category = WORK_CATEGORIES.includes(payload.category) ? payload.category : 'その他MTGなど';
+        const category = WORK_CATEGORIES.includes(payload.category) ? payload.category : 'その他';
         const now = new Date();
         logs.push(normalizeLocalLog({
           rates: prefs.rates.slice(),
@@ -2692,6 +2846,8 @@ async function saveLesson(){
           const koma = Number(payload.koma || lessonItems.length);
           validateLessonPayload(koma, lessonItems);
           log.dateIso = payload.date;
+          log.lessonItems = lessonItems;
+          log.trialTimes = payload.trialTimes || [];
           log.content = lessonItems.join(' / ');
           log.category = getLocalLessonCategoryByItems(lessonItems);
           log.koma = koma;
@@ -2843,13 +2999,14 @@ async function saveLesson(){
         camp10Koma: 0,
         otherConfirmKoma: 0,
         lessonTotalKoma: 0,
-        workMinutes: { '教材開発': 0, SNS: 0, '研修': 0, 'その他MTGなど': 0 },
-        workHours: { '教材開発': '0.00', SNS: '0.00', '研修': '0.00', 'その他MTGなど': '0.00' },
+        workMinutes: Object.fromEntries(WORK_CATEGORIES.map(name => [name, 0])),
+        workHours: Object.fromEntries(WORK_CATEGORIES.map(name => [name, '0.00'])),
         workTotalMinutes: 0,
         workTotalHours: '0.00',
         unclassifiedCount: 0,
         unfinishedCount: 0,
         otherConfirmCount: 0,
+        trials: {},
         details: [],
         confirmNotes: [],
         warnings: [],
@@ -2863,7 +3020,12 @@ async function saveLesson(){
             summary.confirmNotes.push(`未分類: ${log.dateDisplay} レッスン ${log.content || '内容なし'}`);
             return;
           }
-          contents.forEach((content) => {
+          contents.forEach((content,index) => {
+            if (content === '体験会') {
+              const time = log.trialTimes?.[index] || '';
+              (summary.trials[log.dateIso] ||= []).push(time);
+              if (!time) summary.confirmNotes.push(log.dateDisplay+' 体験会の開始時刻を履歴で入力してください');
+            }
             const category = getLessonBillingCategoryClient(content);
             if (category === '通常コマ') {
               summary.normalKoma += 1;
